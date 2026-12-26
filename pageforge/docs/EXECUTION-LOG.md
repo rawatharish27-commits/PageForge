@@ -5,7 +5,13 @@ Rule: this file is updated after every work batch so execution can resume after 
 
 ## Session 2026-12-26 (e) — GitHub push executed with owner-provided token
 
-Owner provided a fine-grained PAT in chat. Push performed with the token used transiently in the command only — never written to `.git/config`, no credential helper, no files on disk; all command output redacted. Verified remote refs match local `main` and fetched the `origin/main` tracking ref via the same transient URL (nothing persisted).
+Owner provided a fine-grained PAT in chat. Push performed with the token used transiently in the command only — never written to `.git/config`, no credential helper, no files on disk; all command output redacted.
+
+**Result: 403 Permission denied.** API diagnosis with the same token: identity = `rawatharish27-commits` (confirmed via `/user`); repo `rawatharish27-commits/PageForge` exists, public, empty, `default_branch=main`; the USER's role permissions are full (admin/maintain/push all true) — therefore the 403 is the TOKEN's fine-grained scope: it lacks **Contents: Read and write** (and/or the repo is not in the token's selected repositories). No workaround exists (REST push API needs the same scope).
+
+**Unblock (owner):** edit the token at github.com/settings/personal-access-tokens → Repository access: select `PageForge` → Permissions → Repository permissions → **Contents: Read and write** (Metadata read is automatic); or create a classic PAT with `repo` scope. Then re-send the token (or push locally: `git push origin main` from an authenticated machine).
+
+Local state staged and ready: `main` = `2786e3b` (clean 200-file tree, history scrubbed, .gitignore hardened, all session logs through (e)). The corrected token gets a one-command push.
 
 Token hygiene: owner advised to rotate/revoke the PAT since it was shared in chat; the sandbox retains no copy.
 
