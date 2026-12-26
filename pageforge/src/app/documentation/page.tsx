@@ -85,10 +85,12 @@ export default function DocsPage() {
                 ["authentication", "Authentication"],
                 ["post-pdf", "POST /v1/pdf"],
                 ["post-screenshot", "POST /v1/screenshot"],
+                ["get-usage", "GET /v1/usage"],
+                ["sdks", "SDK examples"],
                 ["rate-limits", "Rate limits & quotas"],
                 ["security", "Security & SSRF"],
                 ["errors", "Error codes"],
-                ["billing", "Billing & demo mode"],
+                ["billing", "Billing & webhooks"],
               ].map(([id, label]) => (
                 <li key={id}>
                   <a href={`#${id}`} className="block rounded-md px-3 py-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900">
@@ -143,9 +145,15 @@ export default function DocsPage() {
                 rows={[
                   { name: "html", type: "string", required: false, description: "HTML document to render. Mutually exclusive with url — html wins if both are sent. Max ~1.5M characters." },
                   { name: "url", type: "string", required: false, description: "Public http(s) URL to convert. Must resolve to a public IP (private ranges and metadata endpoints are blocked)." },
-                  { name: "options.pageSize", type: '"A4" | "Letter"', required: false, description: "Page format for the PDF. Defaults to A4." },
+                  { name: "options.pageSize", type: '"A4" | "Letter"', required: false, description: "Page format for the PDF. Defaults to A4. Ignored when options.width + options.height are provided." },
+                  { name: "options.width / options.height", type: "number (mm, 10–2000)", required: false, description: "Custom page dimensions in millimetres (e.g. 210×297 for A4, 100×50 for a ticket). Overrides pageSize when both are set." },
+                  { name: "options.orientation", type: '"portrait" | "landscape"', required: false, description: 'Page orientation. Defaults to "portrait".' },
                   { name: "options.margin", type: "CSS length", required: false, description: 'Margin applied to all four sides, e.g. "12mm", "0.5in", "24px". Defaults to "12mm".' },
                   { name: "options.filename", type: "string", required: false, description: 'Base name used in Content-Disposition, e.g. "invoice". Defaults to "pageforge".' },
+                  { name: "options.displayHeaderFooter", type: "boolean", required: false, description: "Render the header/footer templates on every page. Defaults to false." },
+                  { name: "options.headerTemplate / options.footerTemplate", type: "HTML string", required: false, description: 'Header/footer HTML snippets (max 10k chars each). Chromium classes like pageNumber and totalPages are available. Requires displayHeaderFooter.' },
+                  { name: "options.pageRanges", type: "string", required: false, description: 'Comma-separated page ranges to keep, e.g. "1-5, 8, 11-13".' },
+                  { name: "options.scale", type: "number 0.1–2", required: false, description: "Page scaling factor. Defaults to 1." },
                 ]}
               />
               <OriginCodeBlock
@@ -169,6 +177,23 @@ curl -X POST {{ORIGIN}}/api/v1/pdf \\
   -H "Content-Type: application/json" \\
   -d '{"url": "https://example.com", "options": {"filename": "example"}}' \\
   --output example.pdf`}
+              />
+              <OriginCodeBlock
+                language="bash"
+                ariaLabel="curl example with custom page size and header footer"
+                codeTemplate={`# a 100x50mm ticket with a numbered footer
+curl -X POST {{ORIGIN}}/api/v1/pdf \\
+  -H "Authorization: Bearer pf_live_YOUR_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "html": "<h1>Ticket #0042</h1>",
+    "options": {
+      "width": 100, "height": 50,
+      "displayHeaderFooter": true,
+      "footerTemplate": "<div style=\"font-size:9px;width:100%;text-align:center\">Page <span class=pageNumber></span>/<span class=totalPages></span></div>"
+    }
+  }' \\
+  --output ticket.pdf`}
               />
               <OriginCodeBlock
                 language="javascript"
@@ -225,10 +250,142 @@ require("fs").writeFileSync("weekly-report.pdf", pdf);`}
               />
             </DocSection>
 
+            <DocSection id="get-usage" title="GET /v1/usage">
+              <p className="text-zinc-600">
+                Machine-readable quota for the calling API key — poll it to back off before hitting
+                <code className="mx-1 rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[13px]">402</code>
+                or <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[13px]">429</code>.
+              </p>
+              <OriginCodeBlock
+                language="bash"
+                ariaLabel="curl example for usage endpoint"
+                codeTemplate={`curl {{ORIGIN}}/api/v1/usage \\
+  -H "Authorization: Bearer pf_live_YOUR_API_KEY"`}
+              />
+              <OriginCodeBlock
+                language="json"
+                ariaLabel="usage endpoint response"
+                codeTemplate={`{
+  "plan": "GROWTH",
+  "monthlyUsed": 1234,
+  "monthlyLimit": 5000,
+  "monthlyRemaining": 3766,
+  "resetsAt": "2027-01-01T00:00:00.000Z",
+  "rateLimitPerMinute": 60,
+  "daily": [ { "date": "2026-12-25", "renders": 42 } ]
+}`}
+              />
+            </DocSection>
+
+            <DocSection id="sdks" title="SDK examples">
+              <p className="text-zinc-600">
+                The API is plain JSON in, binary out — any HTTP client works. The Node.js and Python
+                snippets below are executed against the live API as part of the test suite; the PHP
+                and Java examples are reference implementations of the same request shape.
+              </p>
+              <h3 className="mt-2 font-semibold text-zinc-900">Node.js (18+, no dependencies)</h3>
+              <OriginCodeBlock
+                language="javascript"
+                ariaLabel="Node.js SDK example"
+                codeTemplate={`import { writeFile } from "node:fs/promises";
+
+const res = await fetch("{{ORIGIN}}/api/v1/pdf", {
+  method: "POST",
+  headers: {
+    Authorization: \`Bearer \${process.env.PAGEFORGE_API_KEY}\`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    html: "<h1>Invoice #0042</h1><p>Total due: $11.80</p>",
+    options: { pageSize: "A4", margin: "12mm", filename: "invoice-0042" },
+  }),
+});
+
+if (!res.ok) {
+  const { error } = await res.json();
+  throw new Error(\`\${res.status} \${error.code}: \${error.message}\`);
+}
+
+await writeFile("invoice-0042.pdf", Buffer.from(await res.arrayBuffer()));`}
+              />
+              <h3 className="mt-2 font-semibold text-zinc-900">Python (requests)</h3>
+              <OriginCodeBlock
+                language="python"
+                ariaLabel="Python SDK example"
+                codeTemplate={`import os, requests
+
+resp = requests.post(
+    "{{ORIGIN}}/api/v1/pdf",
+    headers={"Authorization": f"Bearer {os.environ['PAGEFORGE_API_KEY']}"},
+    json={
+        "html": "<h1>Invoice #0042</h1><p>Total due: $11.80</p>",
+        "options": {"pageSize": "A4", "margin": "12mm", "filename": "invoice-0042"},
+    },
+    timeout=60,
+)
+resp.raise_for_status()  # raises with PageForge error body on 4xx/5xx
+
+with open("invoice-0042.pdf", "wb") as f:
+    f.write(resp.content)`}
+              />
+              <h3 className="mt-2 font-semibold text-zinc-900">PHP (cURL)</h3>
+              <OriginCodeBlock
+                language="php"
+                ariaLabel="PHP SDK example"
+                codeTemplate={`<?php
+$ch = curl_init("{{ORIGIN}}/api/v1/pdf");
+curl_setopt_array($ch, [
+  CURLOPT_POST => true,
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_HTTPHEADER => [
+    "Authorization: Bearer " . getenv("PAGEFORGE_API_KEY"),
+    "Content-Type: application/json",
+  ],
+  CURLOPT_POSTFIELDS => json_encode([
+    "html" => "<h1>Invoice #0042</h1>",
+    "options" => ["pageSize" => "A4", "margin" => "12mm"],
+  ]),
+]);
+$pdf = curl_exec($ch);
+$status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+curl_close($ch);
+if ($status !== 200) { throw new RuntimeException("PageForge render failed: HTTP $status"); }
+file_put_contents("invoice-0042.pdf", $pdf);`}
+              />
+              <h3 className="mt-2 font-semibold text-zinc-900">Java 11+ (HttpClient)</h3>
+              <OriginCodeBlock
+                language="java"
+                ariaLabel="Java SDK example"
+                codeTemplate={`import java.net.URI;
+import java.net.http.*;
+import java.nio.file.*;
+
+var client = HttpClient.newHttpClient();
+var request = HttpRequest.newBuilder()
+    .uri(URI.create("{{ORIGIN}}/api/v1/pdf"))
+    .header("Authorization", "Bearer " + System.getenv("PAGEFORGE_API_KEY"))
+    .header("Content-Type", "application/json")
+    .POST(HttpRequest.BodyPublishers.ofString("""
+        {"html":"<h1>Invoice #0042</h1>","options":{"pageSize":"A4","margin":"12mm"}}
+        """))
+    .build();
+
+var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+if (response.statusCode() != 200) {
+  throw new RuntimeException("PageForge render failed: HTTP " + response.statusCode());
+}
+Files.write(Path.of("invoice-0042.pdf"), response.body());`}
+              />
+              <p className="text-sm text-zinc-500">
+                Official npm/pip packages are on the roadmap (PLAN.md P2); until then these snippets
+                are the recommended integration path.
+              </p>
+            </DocSection>
+
             <DocSection id="rate-limits" title="Rate limits & quotas">
               <ul className="list-disc space-y-2 pl-5 text-zinc-600">
-                <li>10 requests per minute per API key — bursts beyond that return <code className="font-mono">429 rate_limited</code> with a <code className="font-mono">Retry-After</code> header.</li>
-                <li>Monthly render quotas by plan: Free 100 &middot; Starter 1,000 &middot; Growth 5,000 &middot; Scale 20,000. Exceeded quotas return <code className="font-mono">402 quota_exceeded</code>.</li>
+                <li>Requests per minute per API key, by plan: <strong>Free 10 · Starter 20 · Growth 60 · Scale 120</strong>. Bursts beyond that return <code className="font-mono">429 rate_limited</code> with a <code className="font-mono">Retry-After</code> header.</li>
+                <li>Monthly render quotas by plan: Free 100 · Starter 1,000 · Growth 5,000 · Scale 20,000. Exceeded quotas return <code className="font-mono">402 quota_exceeded</code>. Quotas reset on the 1st of each month (UTC); failed renders are never counted.</li>
                 <li>Request bodies are limited to 2 MB and renders time out after 30 seconds.</li>
                 <li>The public landing-page demo endpoint allows 5 renders per minute per IP.</li>
                 <li>Every render is logged with endpoint, status, byte size and duration — visible in your dashboard.</li>
@@ -285,13 +442,15 @@ require("fs").writeFileSync("weekly-report.pdf", pdf);`}
               </p>
             </DocSection>
 
-            <DocSection id="billing" title="Billing & demo mode">
+            <DocSection id="billing" title="Billing & webhooks">
               <p className="text-zinc-600">
-                Plans are billed monthly per account. Razorpay (TEST mode) is the payment gateway:
+                Plans are billed monthly per account. Razorpay is the payment gateway:
                 <code className="mx-1 rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[13px]">POST /api/billing/razorpay/order</code>
                 creates an order and{" "}
                 <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[13px]">POST /api/billing/razorpay/verify</code>{" "}
-                verifies the HMAC-SHA256 checkout signature before activating a plan.
+                verifies the HMAC-SHA256 checkout signature before activating a plan. A webhook at{" "}
+                <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[13px]">POST /api/billing/razorpay/webhook</code>{" "}
+                reconciles payments whose checkout session never returns (signature-verified, idempotent).
               </p>
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
                 <p className="text-sm font-medium text-amber-900">Requires owner approval &amp; Razorpay KYC</p>
@@ -299,9 +458,8 @@ require("fs").writeFileSync("weekly-report.pdf", pdf);`}
                   Real payments are gated: <code className="font-mono">RAZORPAY_KEY_ID</code> /{" "}
                   <code className="font-mono">RAZORPAY_KEY_SECRET</code> are unset in this deployment,
                   so the billing endpoints answer <code className="font-mono">503 razorpay_not_configured</code>.
-                  Every pricing card therefore includes an explicit{" "}
-                  <strong>Activate (demo)</strong> button — it switches plans instantly and is clearly
-                  labeled &ldquo;DEMO — no payment&rdquo;.
+                  Demo plan activation is disabled in production by default and only available where
+                  the owner explicitly enables it (<code className="font-mono">DEMO_BILLING=1</code>).
                 </p>
               </div>
             </DocSection>

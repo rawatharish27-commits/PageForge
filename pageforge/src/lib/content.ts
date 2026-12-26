@@ -67,7 +67,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: "Is my API key secure?",
     answer:
-      "Keys are shown once at creation and stored only as SHA-256 hashes, so a database leak can never expose them. Every request must carry the key in the Authorization: Bearer header, is rate limited to 10 requests/minute per key, and you can revoke keys instantly from the dashboard.",
+      "Keys are shown once at creation and stored only as SHA-256 hashes, so a database leak can never expose them. Every request must carry the key in the Authorization: Bearer header, is rate limited by plan (10/min on Free up to 120/min on Scale), and you can revoke keys instantly from the dashboard.",
   },
   {
     question: "Do you support invoices, reports and other dynamic documents?",
@@ -92,8 +92,8 @@ export const ERROR_CODES: { status: number; code: string; meaning: string; fix: 
   {
     status: 429,
     code: "rate_limited",
-    meaning: "More than 10 requests/minute for this key (5/min for the public demo).",
-    fix: "Back off and retry after the Retry-After interval.",
+    meaning: "Plan rate limit exceeded: 10/min (Free), 20/min (Starter), 60/min (Growth), 120/min (Scale); 5/min for the public demo.",
+    fix: "Back off and retry after the Retry-After interval, or upgrade for a higher limit.",
   },
   {
     status: 422,

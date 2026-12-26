@@ -54,17 +54,47 @@ function isPrivateIpv4(ip: string): boolean {
   return BLOCKED_V4_RANGES.some((cidr) => inCidr4(ip, cidr))
 }
 
+/**
+ * If `addr` is an IPv4-mapped IPv6 address (::ffff:0:0/96), return the mapped
+ * IPv4 address in dotted-decimal form. Handles BOTH textual forms Chromium and
+ * resolvers accept: "::ffff:127.0.0.1" (dotted) and "::ffff:7f00:1" (hex).
+ * Returns null when the address is not IPv4-mapped.
+ */
+function ipv4MappedToV4(addr: string): string | null {
+  const m = /^::ffff:(.+)$/i.exec(addr)
+  if (!m) return null
+  const tail = m[1]
+
+  // Dotted-quad form: "::ffff:192.168.0.1"
+  if (/^(\d{1,3}\.){3}\d{1,3}$/.test(tail)) return tail
+
+  // Hex form: "::ffff:7f00:1" — expand to the low 32 bits and convert.
+  const groups = tail.split(':')
+  if (groups.length < 1 || groups.length > 2) return null
+  const last = groups[groups.length - 1]
+  const prev = groups.length === 2 ? groups[0] : '0'
+  if (!/^[0-9a-f]{1,4}$/i.test(last) || !/^[0-9a-f]{1,4}$/i.test(prev)) return null
+  const value = (parseInt(prev, 16) << 16) >>> 0 | parseInt(last, 16)
+  const v4 = [
+    (value >>> 24) & 0xff,
+    (value >>> 16) & 0xff,
+    (value >>> 8) & 0xff,
+    value & 0xff,
+  ].join('.')
+  return v4
+}
+
 function isPrivateIpv6(ip: string): boolean {
   const addr = ip.toLowerCase()
   if (addr === '::' || addr === '::1') return true
+  // IPv4-mapped addresses inherit the IPv4 verdict (hex or dotted form).
+  const mapped = ipv4MappedToV4(addr)
+  if (mapped) return isPrivateIpv4(mapped)
   if (addr.startsWith('fe8') || addr.startsWith('fe9') || addr.startsWith('fea') || addr.startsWith('feb')) return true // fe80::/10 link-local
   if (addr.startsWith('fc') || addr.startsWith('fd')) return true // fc00::/7 unique-local (incl. fd00:ec2::254 metadata)
   if (addr.startsWith('100::')) return true // discard-only
   if (addr.startsWith('2001:db8:')) return true // documentation
-  if (addr.startsWith('::ffff:')) {
-    const v4 = addr.slice(7)
-    if (/^(\d{1,3}\.){3}\d{1,3}$/.test(v4)) return isPrivateIpv4(v4)
-  }
+  if (addr.startsWith('64:ff9b::')) return true // NAT64 well-known prefix maps to IPv4 internet; block conservatively
   return false
 }
 

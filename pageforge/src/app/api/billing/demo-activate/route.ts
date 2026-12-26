@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { getSessionUser } from '@/lib/auth'
 import { apiError } from '@/lib/errors'
 import { demoActivateSchema } from '@/lib/validation'
+import { demoBillingEnabled } from '@/lib/plans'
 import { rateLimit } from '@/lib/ratelimit'
 
 export const runtime = 'nodejs'
@@ -10,11 +11,19 @@ export const dynamic = 'force-dynamic'
 
 /**
  * DEMO — no payment: switches the signed-in user's plan immediately.
- * Exists because Razorpay keys are intentionally unset in this sandbox.
- * The response is clearly labeled so the demo state is never mistaken for a
- * real purchase. Real payments require owner approval + Razorpay KYC.
+ * Only exists because Razorpay credentials are owner-gated. Disabled unless
+ * demo billing is enabled (DEMO_BILLING=1, or non-production by default), so
+ * a simulated plan activation can never run on a live deployment.
  */
 export async function POST(req: NextRequest) {
+  if (!demoBillingEnabled()) {
+    return apiError(
+      403,
+      'demo_billing_disabled',
+      'Demo plan activation is disabled on this deployment. Purchase plans with real payments once the payment gateway is configured.',
+    )
+  }
+
   const user = await getSessionUser()
   if (!user) return apiError(401, 'not_authenticated', 'Sign in first to activate a demo plan.')
 

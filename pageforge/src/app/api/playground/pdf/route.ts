@@ -59,6 +59,7 @@ export async function POST(req: NextRequest) {
     const { buffer, durationMs } = await renderPdf({
       html,
       pageSize,
+      orientation: 'portrait',
       margin: '12mm',
       filename: filenameSafe,
     })

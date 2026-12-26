@@ -5,8 +5,18 @@ import { db } from '@/lib/db'
 export const SESSION_COOKIE = 'pf_session'
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7 // 7 days
 
+const DEV_FALLBACK_SECRET = 'pageforge-dev-fallback-secret-change-me'
+
 function getSecret(): Uint8Array {
-  const secret = process.env.AUTH_SECRET || 'pageforge-dev-fallback-secret-change-me'
+  const secret = process.env.AUTH_SECRET
+  if (!secret || secret === DEV_FALLBACK_SECRET) {
+    // Fail closed: a publicly-known secret in production would allow anyone to
+    // forge session cookies. Production deployments must set AUTH_SECRET.
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('AUTH_SECRET must be set to a strong random value in production.')
+    }
+    return new TextEncoder().encode(DEV_FALLBACK_SECRET)
+  }
   return new TextEncoder().encode(secret)
 }
 

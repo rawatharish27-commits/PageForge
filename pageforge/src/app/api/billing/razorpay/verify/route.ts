@@ -36,6 +36,16 @@ export async function POST(req: NextRequest) {
   })
   if (!order) return apiError(404, 'order_not_found', 'No matching order for this account.')
 
+  // Idempotency: a PAID order has already been processed — never re-extend the
+  // plan or double-activate. A FAILED order stays dead (its signature context
+  // is no longer trustworthy; a new checkout creates a fresh order).
+  if (order.status === 'PAID') {
+    return NextResponse.json({ ok: true, plan: order.plan, alreadyProcessed: true })
+  }
+  if (order.status === 'FAILED') {
+    return apiError(409, 'order_not_payable', 'This order previously failed verification and cannot be activated. Start a new checkout.')
+  }
+
   const keySecret = process.env.RAZORPAY_KEY_SECRET
   if (!keySecret) {
     return apiError(
@@ -54,7 +64,7 @@ export async function POST(req: NextRequest) {
     return apiError(400, 'invalid_signature', 'Payment signature verification failed.')
   }
 
-  await db.razorpayOrder.update({ where: { id: order.id }, data: { status: 'PAID' } })
+  await db.razorpayOrder.update({ where: { id: order.id }, data: { status: 'PAID', paymentId } })
   await db.user.update({
     where: { id: user.id },
     data: {

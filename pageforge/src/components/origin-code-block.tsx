@@ -1,26 +1,17 @@
 "use client"
 
-import { useSyncExternalStore } from "react"
+import { useEffect, useState } from "react"
 import { CodeBlock } from "@/components/code-block"
-
-const subscribe = () => {
-  // The origin never changes during a page session; no re-subscription needed.
-  return () => {}
-}
-
-function getOriginSnapshot(): string {
-  return window.location.origin
-}
-
-function getOriginServerSnapshot(): string | null {
-  return null
-}
 
 /**
  * Code block whose example URLs use the live deployment origin, so every
  * snippet on the docs/dashboard is copy-paste runnable against this app.
- * The server passes a template containing {{ORIGIN}} markers; the marker is
- * substituted with window.location.origin (hydration-safe).
+ *
+ * Server/prerender: uses NEXT_PUBLIC_SITE_URL (falls back to a placeholder)
+ * so the HTML already contains a runnable snippet — good for SEO and no-JS
+ * readers. After mount, the client swaps in window.location.origin.
+ * (useState+useEffect is used deliberately: the useSyncExternalStore
+ * server→client snapshot resync proved unreliable under React 19/Next 16 dev.)
  */
 export function OriginCodeBlock({
   codeTemplate,
@@ -33,16 +24,13 @@ export function OriginCodeBlock({
   className?: string
   ariaLabel?: string
 }) {
-  const origin = useSyncExternalStore(subscribe, getOriginSnapshot, getOriginServerSnapshot)
+  const [origin, setOrigin] = useState<string>(
+    process.env.NEXT_PUBLIC_SITE_URL || "https://your-pageforge-domain",
+  )
 
-  if (origin === null) {
-    return (
-      <div
-        className={`h-[120px] animate-pulse rounded-xl border border-zinc-800 bg-zinc-950 ${className || ""}`}
-        aria-hidden
-      />
-    )
-  }
+  useEffect(() => {
+    setOrigin(window.location.origin)
+  }, [])
 
   return (
     <CodeBlock

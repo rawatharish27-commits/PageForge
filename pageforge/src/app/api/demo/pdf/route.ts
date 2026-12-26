@@ -69,6 +69,7 @@ export async function POST(req: NextRequest) {
     const { buffer, durationMs } = await renderPdf({
       html: parsed.data.html,
       pageSize: 'A4',
+      orientation: 'portrait',
       margin: '12mm',
       filename: 'pageforge-demo.pdf',
     })

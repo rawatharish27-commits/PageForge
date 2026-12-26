@@ -8,10 +8,13 @@ say() { echo "== $1" | tee -a /tmp/pf_results.txt; }
 res() { echo "$1" | tee -a /tmp/pf_results.txt; }
 
 say "1) Public pages"
-for p in / /pricing /docs /login /signup /privacy /terms; do
+for p in / /pricing /documentation /login /signup /privacy /terms; do
   code=$(curl -s -o /dev/null -w "%{http_code}" $BASE$p --max-time 20)
   res "  GET $p -> $code"
 done
+say "1b) /docs redirect (expect 308)"
+code=$(curl -s -o /dev/null -w "%{http_code}" $BASE/docs --max-time 20)
+res "  GET /docs -> $code"
 
 say "2) Signup + session"
 EMAIL="verify$(date +%s)@test.dev"
@@ -24,7 +27,7 @@ say "3) Create API key"
 code=$(curl -s -b $J -o /tmp/pf_key.json -w "%{http_code}" -X POST $BASE/api/keys \
   -H 'Content-Type: application/json' -d '{"name":"verify-key"}' --max-time 20)
 res "  POST /api/keys -> $code"
-KEY=$(node -e "try{console.log(JSON.parse(require('fs').readFileSync('/tmp/pf_key.json')).key||JSON.parse(require('fs').readFileSync('/tmp/pf_key.json')).rawKey||'')}catch(e){console.log('')}")
+KEY=$(node -e "try{console.log(JSON.parse(require('fs').readFileSync('/tmp/pf_key.json')).apiKey||'')}catch(e){console.log('')}")
 if [ -z "$KEY" ]; then res "  !! could not extract key, json: $(head -c 300 /tmp/pf_key.json)"; fi
 
 say "4) POST /api/v1/pdf with Bearer key"
@@ -51,6 +54,17 @@ code=$(curl -s -o /tmp/pf_ssrf.json -w "%{http_code}" -X POST $BASE/api/v1/scree
   -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"url":"http://127.0.0.1:3000/admin"}' --max-time 30)
 res "  -> $code $(head -c 160 /tmp/pf_ssrf.json)"
+say "7b) SSRF guard: cloud metadata (expect 4xx)"
+code=$(curl -s -o /tmp/pf_ssrf2.json -w "%{http_code}" -X POST $BASE/api/v1/screenshot \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"url":"http://169.254.169.254/latest/meta-data/"}' --max-time 30)
+res "  -> $code"
+say "7c) Healthz public payload (expect 200 ok, no fs details)"
+code=$(curl -s $BASE/api/healthz --max-time 20 | head -c 200)
+res "  -> $code"
+say "7d) Healthz diagnostics without token (expect 401)"
+code=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/healthz?diagnostics=1" --max-time 20)
+res "  -> $code"
 
 say "8) Demo rate limit (7 rapid calls, expect 429 by call 6-7)"
 for i in 1 2 3 4 5 6 7; do

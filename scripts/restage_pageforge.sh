@@ -53,10 +53,20 @@ if [ ! -f "$DATA_DIR/pageforge.db" ]; then
 fi
 export DATABASE_URL="file:$DATA_DIR/pageforge.db"
 
-export AUTH_SECRET="$(head -c 32 /dev/urandom | base64 | tr -d '/+=')"
+# Persist a strong session secret across restarts so users stay signed in.
+SECRET_FILE="$DATA_DIR/.auth-secret"
+if [ ! -s "$SECRET_FILE" ]; then
+  head -c 32 /dev/urandom | base64 | tr -d '/+=' > "$SECRET_FILE"
+  chmod 600 "$SECRET_FILE" 2>/dev/null || true
+fi
+export AUTH_SECRET="$(cat "$SECRET_FILE")"
+
+# Terminate HTTPS at the platform gateway — cookies must be Secure markers.
+export COOKIE_SECURE=1
 export NEXT_PUBLIC_SITE_URL="https://pageforge-api-iff9.zai-ai.site"
 
-# Razorpay keys intentionally unset: billing stays in demo mode (owner gate).
+# Razorpay keys intentionally unset: billing stays gated (owner approval + KYC).
+# DEMO_BILLING is intentionally NOT set: demo plan activation is OFF in production.
 export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
 exec node server.js

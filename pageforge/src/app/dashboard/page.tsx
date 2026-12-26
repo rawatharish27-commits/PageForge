@@ -5,7 +5,7 @@ import { BarChart3, FlaskConical, KeyRound, Zap } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getQuotaState, getDailyUsage } from "@/lib/usage";
-import { getPlan } from "@/lib/plans";
+import { getPlan, effectivePlan } from "@/lib/plans";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -29,7 +29,7 @@ export default async function DashboardPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login?next=/dashboard");
 
-  const [quota, daily, keys, recentEvents] = await Promise.all([
+  const [quota, daily, keys, recentEvents, orders] = await Promise.all([
     getQuotaState(user.id, user.plan),
     getDailyUsage(user.id, 14),
     db.apiKey.findMany({
@@ -43,9 +43,17 @@ export default async function DashboardPage() {
       take: 10,
       select: { endpoint: true, status: true, bytes: true, durationMs: true, createdAt: true },
     }),
+    db.razorpayOrder.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: { id: true, plan: true, amount: true, status: true, createdAt: true },
+    }),
   ]);
 
-  const plan = getPlan(user.plan);
+  // Paid plans expire after 30 days — display the effective plan, never the
+  // stale stored value.
+  const plan = getPlan(effectivePlan(user.plan, user.planResetsAt));
   const activeKeys = keys.filter((k) => !k.revokedAt).length;
   const pct = Math.min(100, Math.round((quota.monthlyUsed / quota.monthlyLimit) * 100));
   const maxDaily = Math.max(1, ...daily.map((d) => d.renders));
@@ -166,6 +174,55 @@ export default async function DashboardPage() {
             creation; store them in an environment variable.
           </p>
         </div>
+
+        {/* Billing history (real Razorpay orders only) */}
+        {orders.length > 0 ? (
+          <div className="mt-6 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+            <h2 className="text-lg font-semibold text-zinc-900">Billing history</h2>
+            <p className="mt-1 text-sm text-zinc-500">
+              Razorpay orders from this account. Amounts in INR (paise shown as rupees).
+            </p>
+            <div className="mt-4 overflow-x-auto rounded-xl border border-zinc-200">
+              <table className="w-full text-sm">
+                <thead className="bg-zinc-50 text-left">
+                  <tr>
+                    <th className="px-4 py-2.5 font-medium text-zinc-500">Date</th>
+                    <th className="px-4 py-2.5 font-medium text-zinc-500">Plan</th>
+                    <th className="px-4 py-2.5 font-medium text-zinc-500">Amount</th>
+                    <th className="px-4 py-2.5 font-medium text-zinc-500">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100 bg-white">
+                  {orders.map((o) => (
+                    <tr key={o.id}>
+                      <td className="px-4 py-2.5 text-zinc-500">
+                        {o.createdAt.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-zinc-900">{o.plan}</td>
+                      <td className="px-4 py-2.5 text-zinc-700">
+                        {new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(o.amount / 100)}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <Badge
+                          variant="secondary"
+                          className={
+                            o.status === "PAID"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : o.status === "FAILED"
+                                ? "bg-red-50 text-red-700"
+                                : "bg-zinc-100 text-zinc-600"
+                          }
+                        >
+                          {o.status}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : null}
 
         {/* Recent renders */}
         <div className="mt-6 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">

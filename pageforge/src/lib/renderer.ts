@@ -96,8 +96,17 @@ export interface PdfRequest {
   html?: string
   url?: string
   pageSize: 'A4' | 'Letter'
+  /** Custom page size in mm — overrides pageSize when set. */
+  widthMm?: number
+  heightMm?: number
+  orientation: 'portrait' | 'landscape'
   margin: string // CSS length applied to all sides, e.g. "12mm"
   filename: string
+  displayHeaderFooter?: boolean
+  headerTemplate?: string
+  footerTemplate?: string
+  pageRanges?: string
+  scale?: number
 }
 
 export async function renderPdf(req: PdfRequest): Promise<RenderOutcome> {
@@ -116,6 +125,11 @@ export async function renderPdf(req: PdfRequest): Promise<RenderOutcome> {
       const page: Page = await context.newPage()
 
       try {
+        // Auto-dismiss modal dialogs (alert/confirm/prompt) so a page cannot
+        // wedge the render pipeline until timeout.
+        page.on('dialog', (dialog) => {
+          void dialog.dismiss().catch(() => {})
+        })
         if (req.url) {
           const safeUrl = await assertPublicHttpUrl(req.url)
           await installSsrfRouteGuard(page)
@@ -129,8 +143,12 @@ export async function renderPdf(req: PdfRequest): Promise<RenderOutcome> {
           /* long-polling pages never go idle; proceed with what we have */
         })
 
+        const useCustomSize = typeof req.widthMm === 'number' && typeof req.heightMm === 'number'
         const buffer = await page.pdf({
-          format: req.pageSize,
+          ...(useCustomSize
+            ? { width: `${req.widthMm}mm`, height: `${req.heightMm}mm` }
+            : { format: req.pageSize }),
+          landscape: req.orientation === 'landscape',
           printBackground: true,
           margin: {
             top: req.margin,
@@ -138,6 +156,15 @@ export async function renderPdf(req: PdfRequest): Promise<RenderOutcome> {
             left: req.margin,
             right: req.margin,
           },
+          ...(req.pageRanges ? { pageRanges: req.pageRanges } : {}),
+          ...(typeof req.scale === 'number' ? { scale: req.scale } : {}),
+          ...(req.displayHeaderFooter
+            ? {
+                displayHeaderFooter: true,
+                headerTemplate: req.headerTemplate ?? '<span></span>',
+                footerTemplate: req.footerTemplate ?? '<span></span>',
+              }
+            : {}),
         })
         if (!buffer || buffer.length === 0) throw new RenderError('empty PDF produced')
         return { buffer, durationMs: Date.now() - started }
@@ -178,6 +205,10 @@ export async function renderScreenshot(req: ScreenshotRequest): Promise<RenderOu
       const page = await context.newPage()
 
       try {
+        // Auto-dismiss modal dialogs so a page cannot wedge the capture.
+        page.on('dialog', (dialog) => {
+          void dialog.dismiss().catch(() => {})
+        })
         await installSsrfRouteGuard(page)
         await page.goto(safeUrl, { waitUntil: 'load', timeout: RENDER_TIMEOUT_MS })
         await page.waitForLoadState('networkidle', { timeout: 8_000 }).catch(() => {})

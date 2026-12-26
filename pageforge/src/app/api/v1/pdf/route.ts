@@ -17,12 +17,16 @@ export async function POST(req: NextRequest) {
   const { html, url } = parsed.data
   const options = {
     pageSize: parsed.data.options?.pageSize ?? ('A4' as const),
+    width: parsed.data.options?.width,
+    height: parsed.data.options?.height,
+    orientation: parsed.data.options?.orientation ?? ('portrait' as const),
     margin: parsed.data.options?.margin ?? '12mm',
     filename: parsed.data.options?.filename ?? 'pageforge',
-  }
-
-  if (!html && !url) {
-    return apiError(422, 'missing_input', 'Provide either "html" (a string of HTML to render) or "url" (a public URL to convert).')
+    displayHeaderFooter: parsed.data.options?.displayHeaderFooter,
+    headerTemplate: parsed.data.options?.headerTemplate,
+    footerTemplate: parsed.data.options?.footerTemplate,
+    pageRanges: parsed.data.options?.pageRanges,
+    scale: parsed.data.options?.scale,
   }
 
   const filename = options.filename.endsWith('.pdf') ? options.filename : `${options.filename}.pdf`
@@ -33,6 +37,21 @@ export async function POST(req: NextRequest) {
     userId: guard.key.userId,
     contentType: 'application/pdf',
     filename,
-    render: () => renderPdf({ html, url, pageSize: options.pageSize, margin: options.margin, filename }),
+    render: () =>
+      renderPdf({
+        html,
+        url,
+        pageSize: options.pageSize,
+        widthMm: options.width,
+        heightMm: options.height,
+        orientation: options.orientation,
+        margin: options.margin,
+        filename,
+        displayHeaderFooter: options.displayHeaderFooter,
+        headerTemplate: options.headerTemplate,
+        footerTemplate: options.footerTemplate,
+        pageRanges: options.pageRanges,
+        scale: options.scale,
+      }),
   })
 }

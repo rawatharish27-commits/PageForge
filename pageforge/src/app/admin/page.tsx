@@ -16,8 +16,12 @@ interface Stats {
     activeKeys: number
     rendersThisMonth: number
     totalRenders: number
+    paidOrders: number
+    failedPayments: number
+    revenueInr: number
     revenueUsd: number
   }
+  planDistribution: { plan: string; users: number }[]
   payments: { gateway: string; mode: string; note: string }
   recentSignups: { id: string; email: string; plan: string; createdAt: string }[]
   recentEvents: { endpoint: string; status: number; bytes: number; durationMs: number; createdAt: string }[]
@@ -105,7 +109,11 @@ export default function AdminPage() {
                 { label: "Users", value: stats.totals.users.toLocaleString() },
                 { label: "API keys (active)", value: `${stats.totals.activeKeys} / ${stats.totals.keys}` },
                 { label: "Renders this month", value: stats.totals.rendersThisMonth.toLocaleString() },
-                { label: "Revenue (placeholder)", value: `$${stats.totals.revenueUsd.toFixed(2)}` },
+                { label: "Verified revenue", value: `$${stats.totals.revenueUsd.toFixed(2)} (\u20B9${stats.totals.revenueInr.toFixed(0)})` },
+                { label: "Paid orders", value: stats.totals.paidOrders.toLocaleString() },
+                { label: "Failed payments", value: stats.totals.failedPayments.toLocaleString() },
+                { label: "Total renders", value: stats.totals.totalRenders.toLocaleString() },
+                { label: "Free / paid users", value: `${stats.planDistribution.find((p) => p.plan === "FREE")?.users ?? 0} / ${stats.planDistribution.filter((p) => p.plan !== "FREE").reduce((acc, p) => acc + p.users, 0)}` },
               ].map((s) => (
                 <Card key={s.label}>
                   <CardContent className="p-6">
@@ -121,9 +129,25 @@ export default function AdminPage() {
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
                   <strong>Real payments: requires owner approval &amp; Razorpay KYC.</strong>{" "}
-                  {stats.payments.note} Revenue stays a placeholder (0) until live payments are switched on.
+                  {stats.payments.note}
                 </span>
               </p>
+            </div>
+
+            <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+              <h2 className="text-lg font-semibold text-zinc-900">Plan distribution</h2>
+              <div className="mt-4 flex flex-wrap gap-3">
+                {stats.planDistribution.length === 0 ? (
+                  <p className="text-sm text-zinc-500">No users yet.</p>
+                ) : (
+                  stats.planDistribution.map((p) => (
+                    <div key={p.plan} className="rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3">
+                      <p className="text-sm font-medium text-zinc-900">{p.plan}</p>
+                      <p className="text-2xl font-bold tracking-tight text-zinc-900">{p.users}</p>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
 
             <div className="grid gap-6 lg:grid-cols-2">

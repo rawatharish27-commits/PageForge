@@ -10,6 +10,10 @@ import {
 } from "@/components/ui/table";
 import { PricingCards, DemoBillingNotice } from "@/components/pricing-cards";
 import { FaqSection } from "@/components/faq-section";
+import { demoBillingEnabled, razorpayConfigured } from "@/lib/plans";
+
+// Billing flags depend on per-deployment env vars — always render fresh.
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Pricing — free HTML to PDF API plans",
@@ -25,7 +29,7 @@ const COMPARISON: { feature: string; free: string | boolean; starter: string | b
   { feature: "URL screenshots (PNG/JPEG)", free: true, starter: true, growth: true, scale: true },
   { feature: "A4 / Letter / custom margins", free: true, starter: true, growth: true, scale: true },
   { feature: "Request body limit", free: "2 MB", starter: "2 MB", growth: "2 MB", scale: "2 MB" },
-  { feature: "Rate limit (per key)", free: "10 req/min", starter: "10 req/min", growth: "10 req/min", scale: "10 req/min" },
+  { feature: "Rate limit (per key)", free: "10 req/min", starter: "20 req/min", growth: "60 req/min", scale: "120 req/min" },
   { feature: "Template variables", free: false, starter: true, growth: true, scale: true },
   { feature: "Priority render queue", free: false, starter: false, growth: true, scale: true },
   { feature: "Uptime target", free: "—", starter: "99.5%", growth: "99.9%", scale: "99.9%" },
@@ -39,6 +43,8 @@ function Cell({ value }: { value: string | boolean }) {
 }
 
 export default function PricingPage() {
+  const demoBilling = demoBillingEnabled();
+  const razorpayReady = razorpayConfigured();
 
   return (
     <div className="bg-white">
@@ -56,8 +62,8 @@ export default function PricingPage() {
         </header>
 
         <div className="mt-12">
-          <PricingCards />
-          <DemoBillingNotice />
+          <PricingCards demoBilling={demoBilling} razorpayReady={razorpayReady} />
+          {demoBilling ? <DemoBillingNotice /> : null}
         </div>
 
         {/* Comparison table */}

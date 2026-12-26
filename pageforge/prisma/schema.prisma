@@ -64,6 +64,7 @@ model RazorpayOrder {
   id        String   @id @default(cuid())
   userId    String
   orderId   String // Razorpay order id (rzp_test_...)
+  paymentId String? // Razorpay payment id, recorded on successful verification
   amount    Int // paise
   plan      String // plan being purchased
   status    String   @default("CREATED") // CREATED | PAID | FAILED
@@ -72,4 +73,5 @@ model RazorpayOrder {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([status])
 }

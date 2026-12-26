@@ -27,17 +27,37 @@ const pdfFilename = z
   .trim()
   .regex(/^[A-Za-z0-9._-]+$/, 'filename may contain letters, numbers, dot, dash, underscore only')
 
-export const pdfRequestSchema = z.object({
-  html: z.string().min(1).optional(),
-  url: z.string().min(1).optional(),
-  options: z
-    .object({
-      pageSize: z.enum(['A4', 'Letter']).optional(),
-      margin: cssLength.optional(),
-      filename: pdfFilename.optional(),
-    })
-    .optional(),
-})
+// Chromium print header/footer templates are HTML snippets. They are rendered
+// inside the same sandboxed print context as the document body.
+const printTemplate = z.string().max(10_000, 'template is limited to 10,000 characters')
+
+const pageRanges = z
+  .string()
+  .trim()
+  .regex(/^[\d]+([\-,][\d]+)?(,\s*\d+([\-,]\d+)?)*$/, 'pageRanges must look like "1-5, 8, 11-13"')
+
+export const pdfRequestSchema = z
+  .object({
+    html: z.string().min(1).optional(),
+    url: z.string().min(1).optional(),
+    options: z
+      .object({
+        pageSize: z.enum(['A4', 'Letter']).optional(),
+        // Custom page dimensions in mm — override pageSize when provided.
+        width: z.number().min(10).max(2000).optional(),
+        height: z.number().min(10).max(2000).optional(),
+        orientation: z.enum(['portrait', 'landscape']).optional(),
+        margin: cssLength.optional(),
+        filename: pdfFilename.optional(),
+        displayHeaderFooter: z.boolean().optional(),
+        headerTemplate: printTemplate.optional(),
+        footerTemplate: printTemplate.optional(),
+        pageRanges: pageRanges.optional(),
+        scale: z.number().min(0.1).max(2).optional(),
+      })
+      .optional(),
+  })
+  .refine((d) => Boolean(d.html || d.url), { message: 'provide either html or url' })
 
 export const screenshotRequestSchema = z.object({
   url: z.string().min(1, 'url is required'),

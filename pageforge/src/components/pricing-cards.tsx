@@ -41,6 +41,7 @@ function PlanCard({
   onRazorpay,
   linkOnly,
   highlighted,
+  checkoutUnavailable,
 }: {
   planId: PlanId
   currentPlan?: string
@@ -49,6 +50,7 @@ function PlanCard({
   onRazorpay?: (plan: PlanId) => void
   linkOnly?: boolean
   highlighted?: boolean
+  checkoutUnavailable?: boolean
 }) {
   const plan = PLANS[planId]
   const isCurrent = currentPlan === planId
@@ -88,6 +90,10 @@ function PlanCard({
               {planId === "FREE" ? "Get free API key" : `Choose ${plan.name}`}
             </a>
           </Button>
+        ) : checkoutUnavailable && planId !== "FREE" ? (
+          <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-center text-xs text-zinc-500">
+            Checkout is being configured on this deployment — upgrades open soon.
+          </p>
         ) : (
           <>
             {onDemoActivate ? (
@@ -105,6 +111,11 @@ function PlanCard({
                 Pay with Razorpay (TEST)
               </Button>
             ) : null}
+            {!onDemoActivate && !onRazorpay && planId === "FREE" ? (
+              <Button asChild className="w-full">
+                <a href="/signup">Get free API key</a>
+              </Button>
+            ) : null}
             {isCurrent && onDemoActivate ? (
               <p className="text-center text-xs text-zinc-400">DEMO — no payment involved</p>
             ) : null}
@@ -120,11 +131,17 @@ export function PricingCards({
   authenticated,
   linkOnly = false,
   highlightedPlan = "GROWTH",
+  demoBilling,
+  razorpayReady,
 }: {
   currentPlan?: string
   authenticated?: boolean
   linkOnly?: boolean
   highlightedPlan?: PlanId
+  /** Whether demo plan activation is enabled on this deployment. */
+  demoBilling?: boolean
+  /** Whether Razorpay checkout is configured on this deployment. */
+  razorpayReady?: boolean
 }) {
   const router = useRouter()
   const { user } = useAuthUser()
@@ -233,10 +250,11 @@ export function PricingCards({
           planId={id}
           currentPlan={effectivePlan}
           busyPlan={busyPlan}
-          onDemoActivate={linkOnly ? undefined : demoActivate}
-          onRazorpay={linkOnly ? undefined : payWithRazorpay}
+          onDemoActivate={linkOnly || !demoBilling ? undefined : demoActivate}
+          onRazorpay={linkOnly || !razorpayReady ? undefined : payWithRazorpay}
           linkOnly={linkOnly}
           highlighted={id === highlightedPlan}
+          checkoutUnavailable={!!isAuthed && !linkOnly && !demoBilling && !razorpayReady}
         />
       ))}
     </div>
