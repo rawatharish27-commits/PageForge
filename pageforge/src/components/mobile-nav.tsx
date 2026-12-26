@@ -5,7 +5,7 @@ import Link from "next/link"
 import { Menu, X } from "lucide-react"
 
 const baseLinks = [
-  { href: "/docs", label: "Docs" },
+  { href: "/documentation", label: "Docs" },
   { href: "/pricing", label: "Pricing" },
 ]
 

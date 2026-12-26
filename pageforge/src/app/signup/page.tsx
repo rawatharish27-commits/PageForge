@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
 import { AuthForm } from "@/components/auth-form";
-import { getSessionUser } from "@/lib/auth";
 
 export const metadata: Metadata = {
   title: "Create your account — free HTML to PDF API key",
@@ -11,10 +9,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/signup" },
 };
 
-export default async function SignupPage() {
-  const user = await getSessionUser();
-  if (user) redirect("/dashboard");
-
+export default function SignupPage() {
   return (
     <div className="flex min-h-[70vh] items-center justify-center bg-zinc-50 px-4 py-16">
       <Suspense>

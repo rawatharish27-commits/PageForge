@@ -5,7 +5,7 @@ const groups = [
   {
     title: "Product",
     links: [
-      { href: "/docs", label: "API Docs" },
+      { href: "/documentation", label: "API Docs" },
       { href: "/pricing", label: "Pricing" },
       { href: "/playground", label: "Playground" },
       { href: "/signup", label: "Get free API key" },

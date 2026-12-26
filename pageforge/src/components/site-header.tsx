@@ -1,16 +1,23 @@
+"use client";
+
 import Link from "next/link";
-import { getSessionUser } from "@/lib/auth";
 import { Logo } from "@/components/logo";
 import { SignOutButton } from "@/components/sign-out-button";
 import { MobileNav } from "@/components/mobile-nav";
+import { useAuthUser } from "@/components/use-auth-user";
 
 const navLinks = [
-  { href: "/docs", label: "Docs" },
+  { href: "/documentation", label: "Docs" },
   { href: "/pricing", label: "Pricing" },
 ];
 
-export async function SiteHeader() {
-  const user = await getSessionUser();
+/**
+ * Client-side header so every storefront page can be statically prerendered.
+ * The server HTML renders the signed-out default; the real session state is
+ * resolved from /api/auth/me after hydration.
+ */
+export function SiteHeader() {
+  const { user } = useAuthUser();
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-zinc-200/70 bg-white/85 backdrop-blur supports-[backdrop-filter]:bg-white/70">

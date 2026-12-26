@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type FormEvent } from "react"
+import { useState, useEffect, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Loader2 } from "lucide-react"
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { useAuthUser } from "@/components/use-auth-user"
 
 export function AuthForm({ mode }: { mode: "signup" | "login" }) {
   const router = useRouter()
@@ -18,6 +19,13 @@ export function AuthForm({ mode }: { mode: "signup" | "login" }) {
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+
+  // Static pages can no longer redirect server-side; if the visitor is already
+  // signed in, send them straight to the dashboard after hydration.
+  const { user: existingUser, loading: authLoading } = useAuthUser()
+  useEffect(() => {
+    if (!authLoading && existingUser) router.replace(nextPath)
+  }, [authLoading, existingUser, router, nextPath])
 
   const isSignup = mode === "signup"
 

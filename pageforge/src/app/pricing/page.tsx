@@ -10,7 +10,6 @@ import {
 } from "@/components/ui/table";
 import { PricingCards, DemoBillingNotice } from "@/components/pricing-cards";
 import { FaqSection } from "@/components/faq-section";
-import { getSessionUser } from "@/lib/auth";
 
 export const metadata: Metadata = {
   title: "Pricing — free HTML to PDF API plans",
@@ -39,8 +38,7 @@ function Cell({ value }: { value: string | boolean }) {
   return <span className="text-sm text-zinc-700">{value}</span>;
 }
 
-export default async function PricingPage() {
-  const user = await getSessionUser();
+export default function PricingPage() {
 
   return (
     <div className="bg-white">
@@ -58,7 +56,7 @@ export default async function PricingPage() {
         </header>
 
         <div className="mt-12">
-          <PricingCards authenticated={!!user} currentPlan={user?.plan} />
+          <PricingCards />
           <DemoBillingNotice />
         </div>
 

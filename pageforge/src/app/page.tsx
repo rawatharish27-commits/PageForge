@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import {
   ArrowRight,
@@ -17,7 +19,7 @@ import { FaqSection } from "@/components/faq-section";
 import { PricingCards } from "@/components/pricing-cards";
 import { OriginCodeBlock } from "@/components/origin-code-block";
 import { FEATURES } from "@/lib/content";
-import { getSessionUser } from "@/lib/auth";
+import { useAuthUser } from "@/components/use-auth-user";
 
 const FEATURE_ICONS: Record<string, LucideIcon> = {
   FileText,
@@ -28,8 +30,8 @@ const FEATURE_ICONS: Record<string, LucideIcon> = {
   Terminal,
 };
 
-export default async function LandingPage() {
-  const user = await getSessionUser();
+export default function LandingPage() {
+  const { user } = useAuthUser();
 
   return (
     <>
@@ -71,7 +73,7 @@ export default async function LandingPage() {
                   variant="outline"
                   className="border-white/25 bg-transparent text-white hover:bg-white/10 hover:text-white"
                 >
-                  <Link href="/docs">Read the docs</Link>
+                  <Link href="/documentation">Read the docs</Link>
                 </Button>
               </div>
               <p className="mt-4 text-sm text-zinc-500">

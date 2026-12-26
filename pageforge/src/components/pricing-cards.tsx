@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { useAuthUser } from "@/components/use-auth-user"
 import { Check, Loader2, ShieldAlert } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -121,15 +122,19 @@ export function PricingCards({
   highlightedPlan = "GROWTH",
 }: {
   currentPlan?: string
-  authenticated: boolean
+  authenticated?: boolean
   linkOnly?: boolean
   highlightedPlan?: PlanId
 }) {
   const router = useRouter()
+  const { user } = useAuthUser()
+  // When the caller cannot know the session (static pages), auto-detect it.
+  const isAuthed = authenticated ?? !!user
+  const effectivePlan = currentPlan ?? user?.plan
   const [busyPlan, setBusyPlan] = useState<PlanId | null>(null)
 
   async function demoActivate(plan: PlanId) {
-    if (!authenticated) {
+    if (!isAuthed) {
       router.push(`/login?next=/pricing`)
       return
     }
@@ -157,7 +162,7 @@ export function PricingCards({
   }
 
   async function payWithRazorpay(plan: PlanId) {
-    if (!authenticated) {
+    if (!isAuthed) {
       router.push(`/login?next=/pricing`)
       return
     }
@@ -226,7 +231,7 @@ export function PricingCards({
         <PlanCard
           key={id}
           planId={id}
-          currentPlan={currentPlan}
+          currentPlan={effectivePlan}
           busyPlan={busyPlan}
           onDemoActivate={linkOnly ? undefined : demoActivate}
           onRazorpay={linkOnly ? undefined : payWithRazorpay}

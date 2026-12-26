@@ -41,9 +41,13 @@ function launchBrowser(): Promise<Browser> {
     })
     .catch((err) => {
       browserPromise = null
-      throw new RenderError(
-        `renderer unavailable in this environment: ${err instanceof Error ? err.message.split('\n')[0] : 'launch failed'}`,
-      )
+      const raw = err instanceof Error ? err.message : 'launch failed'
+      // Missing browser binaries / system libraries (e.g. minimal hosting
+      // environments) get a friendly, actionable message instead of a raw path.
+      const friendly = /executable doesn't exist|browserType\.launch|no such file|cannot open shared object/i.test(raw)
+        ? 'the rendering compute node is not attached to this deployment; the API is live and rendering enables automatically once compute is attached'
+        : raw.split('\n')[0]
+      throw new RenderError(`renderer unavailable in this environment: ${friendly}`)
     })
 }
 

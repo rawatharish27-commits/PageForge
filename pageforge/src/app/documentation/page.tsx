@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   title: "API Documentation — HTML to PDF & Screenshot endpoints",
   description:
     "PageForge API docs: authenticate with a Bearer key, POST /v1/pdf to convert HTML or a URL into a PDF, POST /v1/screenshot to capture pages as PNG/JPEG. Error codes, rate limits and examples.",
-  alternates: { canonical: "/docs" },
+  alternates: { canonical: "/documentation" },
 };
 
 function ParamTable({
