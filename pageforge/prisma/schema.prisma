@@ -1,0 +1,75 @@
+// PageForge API — Prisma schema (SQLite)
+// Note: SQLite does not support Prisma enums, so `plan` is a validated string
+// constrained by application code (see src/lib/plans.ts).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String          @id @default(cuid())
+  email        String          @unique
+  passwordHash String
+  plan         String          @default("FREE") // FREE | STARTER | GROWTH | SCALE
+  planResetsAt DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  apiKeys     ApiKey[]
+  usageEvents UsageEvent[]
+  orders      RazorpayOrder[]
+
+  @@index([createdAt])
+}
+
+model ApiKey {
+  id         String    @id @default(cuid())
+  userId     String
+  name       String
+  prefix     String // first 12 chars of the key, safe to display
+  hash       String    @unique // sha256 of the full key — the raw key is never stored
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  usageEvents UsageEvent[]
+
+  @@index([userId])
+}
+
+model UsageEvent {
+  id         String   @id @default(cuid())
+  userId     String?
+  apiKeyId   String?
+  endpoint   String // "pdf" | "screenshot" | "demo_pdf"
+  status     Int // HTTP status returned
+  bytes      Int      @default(0)
+  durationMs Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  apiKey ApiKey? @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([endpoint, createdAt])
+}
+
+model RazorpayOrder {
+  id        String   @id @default(cuid())
+  userId    String
+  orderId   String // Razorpay order id (rzp_test_...)
+  amount    Int // paise
+  plan      String // plan being purchased
+  status    String   @default("CREATED") // CREATED | PAID | FAILED
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
