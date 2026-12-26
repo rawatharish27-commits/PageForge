@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { timingSafeEqual } from 'crypto'
 import { db } from '@/lib/db'
-import { isRendererAvailable } from '@/lib/renderer'
+import { rendererDiagnostics } from '@/lib/renderer'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -48,6 +48,6 @@ export async function GET(req: Request) {
     info.dbQuery = 'failed'
     info.dbError = err instanceof Error ? err.message.slice(0, 250) : String(err).slice(0, 250)
   }
-  info.rendererAvailable = await isRendererAvailable()
+  info.renderer = await rendererDiagnostics()
   return NextResponse.json(info)
 }

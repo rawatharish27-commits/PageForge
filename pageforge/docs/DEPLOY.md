@@ -1,5 +1,16 @@
 # PageForge — Deployment & Environment Guide
 
+## 0. Live deployment architecture (ZCode Sites, 2026-12-26)
+
+The production site runs on ZCode Sites (`https://pageforge-api-iff9.zai-ai.site`, site "PageForge API"). The cloud runtime is **Alibaba Cloud Linux 8 family (glibc 2.28, kernel 5.10), 1 vCPU / 1 GB RAM / 512 MB disk shared by /app and $DATA_DIR**, with Node 24 + Python 3.12 preinstalled — **no Chromium, no fonts, no apt**. The deploy therefore ships a self-contained rendering stack:
+
+- `browsers/chrome-headless-shell.tar.xz.part-*` — Playwright-revision-1200 headless Chromium + **AlmaLinux 8 shared libraries** (glibc-2.28-compatible; Debian 12 libs die with GLIBC_2.38 symbol errors) + fonts (DejaVu, Liberation, Noto Sans SC, WenQuanYi Zen Hei). Built by `scripts/build_browser_bundle.sh` (+ `scripts/fetch_al8_libs.py`, verified by `scripts/check_bundle_closure.py` — a strict readelf DT_NEEDED-graph check; do not trust local ldd).
+- `start.sh` verifies the bundle SHA256, streams it into `$DATA_DIR/browsers-runtime` via python3 tarfile (cloud has no tar binary), sets `PLAYWRIGHT_BROWSERS_PATH`, `LD_LIBRARY_PATH` and a generated `fonts.conf` (`FONTCONFIG_FILE`), and marks the extraction with `.bundle-version` so bundle updates re-extract.
+- **The browser performs zero direct network I/O.** Every request the page makes is validated (SSRF policy) and fetched by node, then injected via Playwright `route.fulfill` (`src/lib/ssrf.ts`) — the platform's syscall sandbox kills Chromium's own networking (Seccomp=2), and this also removes the DNS-rebinding class entirely.
+- Deploy: `bun run build && bash /home/z/my-project/scripts/restage_pageforge.sh && node /home/z/my-project/skills/site-deploy/scripts/zcode-site.mjs deploy .zcode-site/stage` (run from `pageforge/`; the `.zcode-site.json` links the project to the site). Post-deploy verification: `bash /home/z/my-project/scripts/verify_pageforge.sh https://pageforge-api-iff9.zai-ai.site`.
+- Package budget: 157 MB unpacked / ~93 MB compressed (limits 400/200 MB, ≤25 MB per file — hence the 20 MB split parts). Boot peak disk ≈ 410 MB.
+- Platform quirks: the Aliyun WAF in front of the site returns 405 for the literal `/docs` path (`/documentation` works — the 308 redirect stays in code for other environments); `$DATA_DIR` (incl. the SQLite DB) is ephemeral per instance.
+
 ## 1. Environment variables
 
 | Variable | Required | Purpose | Owner gate |

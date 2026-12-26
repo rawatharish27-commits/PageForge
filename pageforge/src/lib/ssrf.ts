@@ -160,13 +160,21 @@ export async function assertPublicHttpUrl(raw: string): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------
-// Playwright route interceptor: re-validates every request the page makes
-// (document, redirects, subresources) so a public page cannot bounce the
-// renderer back at internal addresses.
+// Playwright request proxy: the browser process performs ZERO network I/O of
+// its own. Every request the page makes (document, redirects, subresources) is
+// validated against the SSRF policy and then fetched BY NODE — which works on
+// hosting runtimes whose syscall sandbox kills Chromium's own networking — and
+// the response is injected into the page via route.fulfill. This also closes
+// the DNS-rebinding window entirely: the browser can never resolve or connect
+// anywhere by itself.
 // ---------------------------------------------------------------------------
 
 const dnsCache = new Map<string, { ok: boolean; expires: number }>()
 const DNS_TTL_MS = 30_000
+
+const MAX_RESOURCE_BYTES = 15_000_000
+const RESOURCE_TIMEOUT_MS = 20_000
+const FORWARDED_HEADERS = ['user-agent', 'accept', 'accept-language', 'cookie', 'referer']
 
 async function isHostPublicCached(host: string): Promise<boolean> {
   if (isIpLiteral(host)) return !isPrivateAddress(normalizeIpv6Literal(host))
@@ -186,20 +194,66 @@ async function isHostPublicCached(host: string): Promise<boolean> {
   return ok
 }
 
-/** Install an abort-on-private-request handler on a Playwright page. */
+/** Install the node-fetch request proxy (validation + fetch + fulfill) on a page. */
 export async function installSsrfRouteGuard(page: import('playwright').Page): Promise<void> {
   await page.route('**/*', async (route) => {
+    let url: URL
     try {
-      const requestUrl = new URL(route.request().url())
-      if (requestUrl.protocol !== 'http:' && requestUrl.protocol !== 'https:') {
-        return route.abort('denied')
-      }
-      const host = requestUrl.hostname.toLowerCase()
-      const publicHost = await isHostPublicCached(host)
-      if (!publicHost) return route.abort('denied')
-      return route.continue()
+      url = new URL(route.request().url())
     } catch {
-      return route.abort('denied')
+      return route.fulfill({ status: 400, body: 'unparseable request URL' })
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      return route.fulfill({ status: 403, body: 'non-http(s) requests are blocked' })
+    }
+    try {
+      const host = url.hostname.toLowerCase()
+      if (url.username || url.password || !ALLOWED_PORTS.has(url.port)) {
+        return route.fulfill({ status: 403, body: 'blocked by SSRF policy' })
+      }
+      if (!(await isHostPublicCached(host))) {
+        return route.fulfill({ status: 403, body: 'blocked by SSRF policy (private or unresolvable host)' })
+      }
+
+      const method = route.request().method()
+      if (method !== 'GET' && method !== 'HEAD') {
+        return route.fulfill({ status: 405, body: 'renderer proxy supports GET/HEAD only' })
+      }
+
+      const headers: Record<string, string> = {}
+      const all = await route.request().allHeaders()
+      for (const h of FORWARDED_HEADERS) {
+        if (all[h]) headers[h] = all[h]
+      }
+
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), RESOURCE_TIMEOUT_MS)
+      let upstream: Response
+      try {
+        upstream = await fetch(url.toString(), {
+          method,
+          headers,
+          redirect: 'manual', // redirects loop back through this interceptor and are re-validated
+          signal: controller.signal,
+        })
+      } finally {
+        clearTimeout(timer)
+      }
+
+      const body = method === 'HEAD' ? undefined : Buffer.from(await upstream.arrayBuffer())
+      if (body && body.length > MAX_RESOURCE_BYTES) {
+        return route.fulfill({ status: 413, body: 'resource exceeds the renderer size limit' })
+      }
+      const resHeaders: Record<string, string> = {}
+      upstream.headers.forEach((v, k) => {
+        // Fetch re-computes length; drop hop-by-hop + transport framing.
+        if (['content-length', 'content-encoding', 'transfer-encoding', 'connection', 'content-security-policy', 'strict-transport-security'].includes(k)) return
+        resHeaders[k] = v
+      })
+      if (body) resHeaders['content-length'] = String(body.length)
+      return route.fulfill({ status: upstream.status, headers: resHeaders, body, contentType: upstream.headers.get('content-type') ?? undefined })
+    } catch {
+      return route.fulfill({ status: 502, body: 'renderer proxy could not fetch this resource' })
     }
   })
 }

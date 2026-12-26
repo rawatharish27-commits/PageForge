@@ -1,6 +1,7 @@
 #!/bin/bash
 # PageForge API end-to-end verification chain
-BASE=http://127.0.0.1:3000
+# Usage: verify_pageforge.sh [BASE_URL]   (default: http://127.0.0.1:3000)
+BASE="${1:-http://127.0.0.1:3000}"
 J=/tmp/pf_cookies.txt
 rm -f $J /tmp/pf_results.txt
 

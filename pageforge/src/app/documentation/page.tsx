@@ -382,6 +382,14 @@ Files.write(Path.of("invoice-0042.pdf"), response.body());`}
               </p>
             </DocSection>
 
+            <DocSection id="fonts" title="Fonts & international text">
+              <ul className="list-disc space-y-2 pl-5 text-zinc-600">
+                <li>Rendering hosts ship DejaVu Sans/Serif/Mono, Liberation Sans/Serif/Mono (metric-compatible with Arial, Times New Roman and Courier New), and the CJK families <strong>WenQuanYi Zen Hei</strong> and <strong>Noto Sans SC</strong>.</li>
+                <li>For CJK content, put a CJK family <strong>first</strong> in the CSS stack: <code className="font-mono">font-family: 'WenQuanYi Zen Hei', Arial, sans-serif</code> — it covers Latin and CJK and embeds as a TrueType subset.</li>
+                <li>Font families are resolved with fontconfig on the render host — custom font files cannot be uploaded yet (planned: template fonts).</li>
+              </ul>
+            </DocSection>
+
             <DocSection id="rate-limits" title="Rate limits & quotas">
               <ul className="list-disc space-y-2 pl-5 text-zinc-600">
                 <li>Requests per minute per API key, by plan: <strong>Free 10 · Starter 20 · Growth 60 · Scale 120</strong>. Bursts beyond that return <code className="font-mono">429 rate_limited</code> with a <code className="font-mono">Retry-After</code> header.</li>

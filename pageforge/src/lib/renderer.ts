@@ -18,18 +18,31 @@ export class RenderError extends Error {
  */
 let browserPromise: Promise<Browser> | null = null
 
-function launchBrowser(): Promise<Browser> {
+/**
+ * Launch flag sets, tried in order. Some hosting runtimes (gVisor-class
+ * function sandboxes, minimal containers) kill the default zygote process —
+ * `--no-zygote` and, as a last resort, `--single-process` let the browser
+ * start there. The first set that works is remembered for subsequent
+ * launches so healthy runtimes never pay the fallback cost.
+ */
+const BASE_ARGS = [
+  '--no-sandbox',
+  '--disable-dev-shm-usage',
+  '--disable-gpu',
+  '--hide-scrollbars',
+  '--force-color-profile=srgb',
+]
+const LAUNCH_ARG_SETS: string[][] = [
+  BASE_ARGS,
+  [...BASE_ARGS, '--no-zygote', '--no-first-run'],
+  [...BASE_ARGS, '--no-zygote', '--single-process'],
+]
+let workingArgSetIndex = -1
+const launchFailures: string[] = []
+
+function launchWithArgs(args: string[]): Promise<Browser> {
   return chromium
-    .launch({
-      headless: true,
-      args: [
-        '--no-sandbox',
-        '--disable-dev-shm-usage',
-        '--disable-gpu',
-        '--hide-scrollbars',
-        '--force-color-profile=srgb',
-      ],
-    })
+    .launch({ headless: true, args })
     .then((browser) => {
       // Reset the singleton if the browser process dies, so the next request relaunches.
       browser.on('disconnected', () => {
@@ -39,16 +52,31 @@ function launchBrowser(): Promise<Browser> {
       })
       return browser
     })
-    .catch((err) => {
-      browserPromise = null
-      const raw = err instanceof Error ? err.message : 'launch failed'
-      // Missing browser binaries / system libraries (e.g. minimal hosting
-      // environments) get a friendly, actionable message instead of a raw path.
-      const friendly = /executable doesn't exist|browserType\.launch|no such file|cannot open shared object/i.test(raw)
-        ? 'the rendering compute node is not attached to this deployment; the API is live and rendering enables automatically once compute is attached'
-        : raw.split('\n')[0]
-      throw new RenderError(`renderer unavailable in this environment: ${friendly}`)
-    })
+}
+
+async function launchBrowser(): Promise<Browser> {
+  launchFailures.length = 0
+  // Try the remembered working flag set first, then the rest in order.
+  const order = workingArgSetIndex >= 0
+    ? [workingArgSetIndex, ...LAUNCH_ARG_SETS.map((_, i) => i).filter((i) => i !== workingArgSetIndex)]
+    : LAUNCH_ARG_SETS.map((_, i) => i)
+  for (const idx of order) {
+    try {
+      const browser = await launchWithArgs(LAUNCH_ARG_SETS[idx])
+      workingArgSetIndex = idx
+      return browser
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : String(err)
+      launchFailures.push(`args#${idx}: ${raw.split('\n')[0].slice(0, 220)}`)
+    }
+  }
+  // All flag sets failed — surface every attempt so deployments are diagnosable.
+  const lastLine = launchFailures[launchFailures.length - 1]?.split('detail:')?.pop() ?? ''
+  const joined = launchFailures.join(' | ').slice(0, 900)
+  const friendly = /executable doesn't exist|browserType\.launch|no such file|cannot open shared object/i.test(lastLine)
+    ? 'the bundled browser is not present or cannot be loaded (bundle extraction failed, or the data dir holding the extracted browser was recycled)'
+    : 'the browser process starts but closes immediately in this runtime (see detail for each launch attempt)'
+  throw new RenderError(`renderer unavailable: ${friendly} (attempts: ${joined})`)
 }
 
 async function getBrowser(): Promise<Browser> {
@@ -64,16 +92,54 @@ async function getBrowser(): Promise<Browser> {
   return browser
 }
 
-/** Detect renderer availability without throwing. */
-export async function isRendererAvailable(): Promise<boolean> {
+/** Detect renderer availability without throwing, with the failure reason. */
+export async function rendererDiagnostics(): Promise<{ available: boolean; error?: string }> {
   try {
     const browser = await getBrowser()
     const ctx = await browser.newContext()
     await ctx.close()
-    return true
-  } catch {
-    return false
+    return { available: true }
+  } catch (err) {
+    const raw = err instanceof Error ? err.message : String(err)
+    return { available: false, error: raw.split('\n')[0].slice(0, 300) }
   }
+}
+
+/** True when the error indicates the browser process died mid-operation. */
+function isBrowserDeath(msg: string): boolean {
+  return /target page, context or browser has been closed|browser has been closed|browser has crashed|browser disconnected|session closed/i.test(msg)
+}
+
+/**
+ * Run a render job against the shared browser with crash resilience:
+ * restricted hosting runtimes (seccomp/namespace-filtered functions) can kill
+ * the browser's utility processes on real page navigation even though launch
+ * and setContent succeed. On a mid-job browser death this relaunches and
+ * escalates to the next, more self-contained launch flag set (--no-zygote,
+ * then --single-process), remembering whichever set survives.
+ */
+async function withResilientBrowser<T>(job: (browser: Browser) => Promise<T>): Promise<T> {
+  let lastErr: unknown
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const browser = await getBrowser()
+      return await job(browser)
+    } catch (err) {
+      lastErr = err
+      const msg = err instanceof Error ? err.message : String(err)
+      if (!isBrowserDeath(msg)) throw err
+      if (attempt < 2 && workingArgSetIndex + 1 < LAUNCH_ARG_SETS.length) {
+        workingArgSetIndex += 1 // escalate for this relaunch and all future ones
+      }
+      browserPromise = null // force relaunch with the (possibly escalated) set
+    }
+  }
+  throw lastErr
+}
+
+/** Detect renderer availability without throwing. */
+export async function isRendererAvailable(): Promise<boolean> {
+  return (await rendererDiagnostics()).available
 }
 
 interface RenderOutcome {
@@ -118,8 +184,7 @@ export async function renderPdf(req: PdfRequest): Promise<RenderOutcome> {
   // Hard cap for the entire job (navigation + network idle + pdf) so a wedged
   // Chromium can never hold an API request open indefinitely.
   return withTimeout(
-    (async (): Promise<RenderOutcome> => {
-      const browser = await getBrowser()
+    withResilientBrowser(async (browser: Browser): Promise<RenderOutcome> => {
       const context = await browser.newContext()
       context.setDefaultTimeout(RENDER_TIMEOUT_MS)
       const page: Page = await context.newPage()
@@ -175,7 +240,7 @@ export async function renderPdf(req: PdfRequest): Promise<RenderOutcome> {
       } finally {
         await context.close().catch(() => {})
       }
-    })(),
+    }),
     RENDER_TIMEOUT_MS + 15_000,
     'pdf job',
   )
@@ -195,8 +260,7 @@ export async function renderScreenshot(req: ScreenshotRequest): Promise<RenderOu
   const safeUrl = await assertPublicHttpUrl(req.url)
 
   return withTimeout(
-    (async (): Promise<RenderOutcome> => {
-      const browser = await getBrowser()
+    withResilientBrowser(async (browser: Browser): Promise<RenderOutcome> => {
       const context = await browser.newContext({
         viewport: { width: req.width, height: req.height },
         deviceScaleFactor: 1,
@@ -230,7 +294,7 @@ export async function renderScreenshot(req: ScreenshotRequest): Promise<RenderOu
       } finally {
         await context.close().catch(() => {})
       }
-    })(),
+    }),
     RENDER_TIMEOUT_MS + 15_000,
     'screenshot job',
   )

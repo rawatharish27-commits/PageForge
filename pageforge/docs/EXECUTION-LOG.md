@@ -3,6 +3,45 @@
 Mission: transform PageForge into a secure, reliable, revenue-generating global SaaS business.
 Rule: this file is updated after every work batch so execution can resume after context limits.
 
+## Session 2026-12-26 (b) — PUBLISH: owner approval granted, live cloud deployment with working renderer
+
+**Owner approval received** ("Publish my site") — the #1 external blocker from the previous session. Deployed the P0+P1 build to the live ZCode site `https://pageforge-api-iff9.zai-ai.site` (deployment IDs 2136823745470431232 → 2136847012650315776, function versions 13→22).
+
+### Renderer on the cloud — root-caused and fixed (the critical blocker)
+
+The live site previously could NOT render (500 `render_failed`): the ZCode cloud runtime is **Alibaba Cloud Linux 8 family (kernel `*.kangaroo.al8`, glibc 2.28)** with no Chromium, no fonts, and no apt. Diagnosis was done via a temporary env-gated probe endpoint (`/api/debug/renderer-probe`, removed after) which ran the browser binary directly on the cloud and reported:
+
+1. Browser binaries were never shipped → fixed by bundling **chrome-headless-shell rev 1200** (Playwright 1.57) as a tar.xz split into 20 MB parts (25 MB/package-file limit) with SHA256SUMS; `start.sh` streams it into `$DATA_DIR/browsers-runtime` via **python3 tarfile** (no tar/xz binaries on the cloud) and verifies the checksum first.
+2. Debian 12 shared libs bundled initially required **GLIBC_2.38/2.39 → instant silent death** (loader error, empty browser logs). Fixed by fetching the **AlmaLinux 8 RPM** set (`scripts/fetch_al8_libs.py`, 193 libs incl. nss/nss-util/nss-softokn, glib2+gnutls chain, X client stack, mesa-libgbm, lz4, sqlite-libs, pcre/pcre2) and verifying with a strict **readelf DT_NEEDED-graph closure check** (`scripts/check_bundle_closure.py` — local ldd checks are unreliable: system copies mask gaps).
+3. `page.goto` (real navigation) crashed the page under **every** launch flag set while `setContent` worked and node-side `fetch` was fine → Chromium's own networking is killed by the platform's syscall sandbox (Seccomp=2). Fixed architecturally: **the browser now performs zero network I/O** — `installSsrfRouteGuard` (src/lib/ssrf.ts) fulfills every request from node (`route.fulfill` after node `fetch`, redirect:'manual' so redirects re-validate, 15 MB/resource cap, GET/HEAD only). This also hardens SSRF: no DNS-rebinding window (browser can never resolve/connect itself).
+4. Fonts: cloud ships none → bundle carries DejaVu, Liberation (Arial/Times/Courier metric substitutes), **Noto Sans SC + WenQuanYi Zen Hei**; `start.sh` generates `fonts.conf` with `$DATA_DIR` paths and exports `FONTCONFIG_FILE`. Chromium headless-shell's per-glyph fontconfig fallback is unreliable in this runtime — CJK pages must put a CJK family **first** in the CSS stack (`font-family: 'WenQuanYi Zen Hei', Arial, sans-serif`); verified: `WenQuanYiZenHei` embeds as a proper TrueType subset (FontFile2) on the live site. Documented in /documentation ("Fonts & international text") and DEPLOY.md.
+5. `$DATA_DIR` extraction is **version-marked** (`.bundle-version` = bundle SHA) so font/binary updates re-extract on redeploy instead of going stale.
+
+### Disk budget (cloud: 512 MB total for /app + $DATA_DIR)
+
+App pruned for the budget: @img/sharp removed (no next/image), @prisma wasm-base64 engines for other DBs removed, .next source maps removed, NotoSansSC-Bold dropped (Chrome synthesizes bold). Package 157 MB unpacked / ~93 MB compressed (limits: 400 MB unpacked, 200 MB package, ≤25 MB/file), extracted browser ≈ 250 MB → boot peak ≈ 410 MB, steady ≈ 300 MB (parts deleted on cloud after extraction). Parts deletion is guarded to `/app` so local boots never destroy stage artifacts.
+
+### Verified on the LIVE site (public URL, final deployment)
+
+- E2E chain: 7 public pages 200, signup 201 → key 201 → **`POST /v1/pdf` 200 `application/pdf` 15,008 B `%PDF-1.4`**, 401 without key, **`POST /v1/screenshot` 200 `image/png` 55,004 B 1280×720**, SSRF 422 (non-standard port), SSRF 422 (cloud metadata), healthz minimal `{ok}` (no fs/db details), diagnostics 401 without ADMIN_TOKEN, demo rate limit 429s, admin stats 503 unconfigured.
+- `POST /v1/pdf` with `url` (example.com) → 200, 37 KB PDF (proxy navigation path).
+- CJK render (WQY-first stack) → 200, `WenQuanYiZenHei` TrueType subset embedded.
+- `/api/debug/renderer-probe` → 404 after cleanup (probe + `DEBUG_DIAGNOSTICS` removed).
+
+### Known platform limitations (documented, honest)
+
+- **`GET /docs` returns Aliyun WAF 405** (platform WAF blocks the literal path; `/documentation` works). Platform-side, not fixable in-app; the 308 redirect remains in the code for environments without that WAF.
+- `$DATA_DIR` (and the SQLite DB in it) is **ephemeral per instance** — real customer data requires the PostgreSQL/external-storage milestone before paid scale.
+- Chromium's per-glyph CJK fallback is unreliable → documented CJK-first CSS pattern (direct family references embed perfectly).
+- Rate limiting/quota counters remain in-process (single instance; Redis/Postgres when PERF.md triggers hit).
+
+### Next priorities
+
+1. Owner Razorpay onboarding (KYC + keys + webhook secret) → enable real checkout; verify in TEST mode first (order/webhook endpoints 503 by design until then).
+2. Owner ADMIN_TOKEN for `/api/admin/stats` + diagnostics on the live stage; persistent `/data` backup schedule.
+3. Transactional email provider (verification/password reset) — still blocked on owner credentials.
+4. P2 continuation: 90-day marketing plan (`docs/MARKETING.md`), structured logging with request IDs, OpenGraph/JSON-LD.
+
 ## Session 2026-12-26 — audit, P0 + P1 execution, verification (autonomous founder-CTO agent)
 
 ### Completed
