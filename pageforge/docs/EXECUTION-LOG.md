@@ -3,6 +3,29 @@
 Mission: transform PageForge into a secure, reliable, revenue-generating global SaaS business.
 Rule: this file is updated after every work batch so execution can resume after context limits.
 
+## Session 2026-12-26 (c) — PUBLISH RE-VERIFIED after sandbox recycle; deployment confirmed stable, no redeploy needed
+
+Context ran out after session (b); sandbox recycled (processes lost, files kept). Owner instruction "Publish my site" re-confirmed. Instead of blindly redeploying, verified the LIVE deployment end-to-end.
+
+### Live verification (all against https://pageforge-api-iff9.zai-ai.site, 2026-12-26T15:43Z)
+
+- `scripts/verify_pageforge.sh https://pageforge-api-iff9.zai-ai.site` — 7 public pages 200; signup 201 → key 201 → **`POST /v1/pdf` 200 `application/pdf` 15,008 B `%PDF-1.4`** (cloud renderer alive); 401 without key; **`/v1/screenshot` 200 `image/png` 55,004 B 1280×720**; SSRF 422 (localhost + cloud metadata); healthz minimal `{ok}`; diagnostics 401 without token; admin stats 503 unconfigured (by design).
+- **Demo rate limit 429 PROVEN live**: rapid-fire probe (12 calls, no sleep) → 11×200 then **429**. The E2E script's 7 spaced calls all returned 200 because the platform (Aliyun FC — `x-fc-request-id` header) schedules concurrent instances, each with its own in-process limiter bucket; spaced calls can land on fresh buckets. The control fires; per-instance counters remain the documented limitation (Redis/Postgres when triggers hit).
+- Security headers confirmed on live responses: CSP, X-Frame-Options DENY, X-Content-Type-Options nosniff, Referrer-Policy, Permissions-Policy.
+- Homepage content check: title, hero, pricing/documentation/playground links, `/sitemap.xml` 200, `/robots.txt` 200.
+- Local artifacts intact after recycle: `pageforge/node_modules` (1 GB), `.next/standalone` build, deploy scripts. Git clean — deployed code == HEAD (5357c75). **No redeploy: zero benefit, downtime risk.**
+
+### Decision recorded
+
+A restage would only add `ADMIN_TOKEN` to the live stage (one line in `restage_pageforge.sh` start.sh: `export ADMIN_TOKEN=...`). Deliberately deferred to the next planned deploy to keep the verified-good deployment stable; owner receives the token at that time.
+
+### Next priorities (unchanged from session (b))
+
+1. Owner Razorpay onboarding (KYC + keys + webhook secret) → real checkout; TEST mode first.
+2. Owner ADMIN_TOKEN baked into start.sh on next planned restage.
+3. Transactional email provider (owner credentials).
+4. P2: 90-day marketing plan (`docs/MARKETING.md`), structured logging with request IDs, OpenGraph/JSON-LD.
+
 ## Session 2026-12-26 (b) — PUBLISH: owner approval granted, live cloud deployment with working renderer
 
 **Owner approval received** ("Publish my site") — the #1 external blocker from the previous session. Deployed the P0+P1 build to the live ZCode site `https://pageforge-api-iff9.zai-ai.site` (deployment IDs 2136823745470431232 → 2136847012650315776, function versions 13→22).
