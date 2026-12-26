@@ -13,8 +13,8 @@ node_modules
 # testing
 /coverage
 
-# next.js
-/.next/
+# next.js (unanchored: also covers pageforge/.next)
+.next/
 /out/
 
 # production
@@ -32,6 +32,19 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+
+# local data & ephemeral artifacts (never publish)
+*.db
+*.db-journal
+db/
+pageforge/data/
+tool-results/
+
+# business deliverables (kept out of the public repo; live locally in download/)
+download/
+
+# deployment stage artifacts
+.zcode-site/
 
 # vercel
 .vercel
@@ -52,3 +65,7 @@ prompt
 server.log
 # Skills directory
 /skills/
+
+# sqlite side files
+*.db-wal
+*.db-shm

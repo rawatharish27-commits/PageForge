@@ -1,1 +1,12 @@
 .zcode-site/
+
+# next.js build & dev caches
+.next/
+
+# local database & runtime state
+data/
+*.db
+*.db-journal
+
+# env files
+.env*

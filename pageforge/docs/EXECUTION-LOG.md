@@ -3,6 +3,27 @@
 Mission: transform PageForge into a secure, reliable, revenue-generating global SaaS business.
 Rule: this file is updated after every work batch so execution can resume after context limits.
 
+## Session 2026-12-26 (d) — GitHub publish prep: history cleaned (secrets/DBs/caches removed), push blocked only on credentials
+
+Owner instruction: commit and push to `https://github.com/rawatharish27-commits/PageForge.git`. Pre-push audit of the local git state found THREE blockers that made an unmodified push unacceptable:
+
+1. **`.env` was tracked** in history (root; contains only local `DATABASE_URL` — no real secret, but env files must never be in git).
+2. **SQLite DBs were tracked** (`db/custom.db`, `pageforge/data/pageforge.db` — user rows from local testing).
+3. **1,739 build-cache files under `pageforge/.next/`** were tracked, including a **107 MB Turbopack blob** — GitHub rejects any file >100 MB, so the push would have been refused outright.
+
+### Actions taken
+
+- Backup branch `backup/pre-github-cleanup` → old pre-rewrite history (local only).
+- `git filter-branch --index-filter` rewrote all history removing `.env`, `db/`, `pageforge/.next/`, `pageforge/data/`, `tool-results/`, `download/` (business plan + financial model kept OUT of the public repo — they remain local; owner can opt in later); `--prune-empty` compacts history. New `main` tip after rewrite + follow-up commits.
+- `.gitignore` hardened (root: unanchored `.next/`, `*.db`, `db/`, `pageforge/data/`, `tool-results/`, `download/`, `.zcode-site/`, sqlite side files; `pageforge/.gitignore`: `.next/`, `data/`, `*.db`, `.env*`).
+- Remote `origin` → the GitHub URL; `git ls-remote` (unauthenticated) succeeded → repo exists, is public, currently empty (first push creates `main`).
+- Push attempted; **blocked ONLY on authentication** (no GitHub credentials exist in the sandbox — no `GITHUB_TOKEN`/`GH_TOKEN`, no `gh` CLI, no credential helper, no SSH keys). The moment the owner provides a Personal Access Token (fine-grained: only this repo, **Contents: Read and Write**), the push is one command: `git push origin main` run with the token injected transiently (never written to disk or config).
+
+### Integrity notes
+
+- Never fabricated or stored credentials; push not bypassed by any workaround.
+- Working tree unchanged — only VCS metadata cleaned; site deployment untouched and still live.
+
 ## Session 2026-12-26 (c) — PUBLISH RE-VERIFIED after sandbox recycle; deployment confirmed stable, no redeploy needed
 
 Context ran out after session (b); sandbox recycled (processes lost, files kept). Owner instruction "Publish my site" re-confirmed. Instead of blindly redeploying, verified the LIVE deployment end-to-end.
