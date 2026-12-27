@@ -3,6 +3,14 @@
 Mission: transform PageForge into a secure, reliable, revenue-generating global SaaS business.
 Rule: this file is updated after every work batch so execution can resume after context limits.
 
+## Session 2026-12-26 (f) — PUSH SUCCESS: PageForge published to GitHub
+
+Owner provided a corrected fine-grained PAT (Contents write granted). `git push` → `* [new branch] main -> main`; verified remote `refs/heads/main` == local `main` (`5ef7d1b`→ final log commit pushed after this entry) via `git ls-remote`. Working tree clean; nothing was persisted from the token (transient URL use only, output redacted).
+
+Repository content (200 tracked files): `pageforge/` app source (src, prisma, tests, docs incl. AUDIT/PLAN/DEPLOY/PERF/EXECUTION-LOG), root scaffold, `scripts/` (deploy/verify/load tooling), `examples/`. Deliberately NOT in the repo (and now gitignored): `.env`, SQLite DBs, `pageforge/.next` caches, `tool-results/`, `download/` business docs — owner can opt in later. Pre-cleanup history preserved locally on `backup/pre-github-cleanup`.
+
+Token hygiene reminder recorded again: rotate this PAT too (shared in chat); sandbox keeps no copy.
+
 ## Session 2026-12-26 (e) — GitHub push executed with owner-provided token
 
 Owner provided a fine-grained PAT in chat. Push performed with the token used transiently in the command only — never written to `.git/config`, no credential helper, no files on disk; all command output redacted.
